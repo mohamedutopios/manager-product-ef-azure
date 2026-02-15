@@ -1,0 +1,105 @@
+@page "/categories"
+@inject IDbContextFactory<AppDbContext> DbFactory
+
+<PageTitle>Catégories</PageTitle>
+
+<h1>🏷️ Catégories</h1>
+
+<div class="form-inline">
+    <input class="input" placeholder="Nouvelle catégorie..." @bind="newName" />
+    <input class="input" placeholder="Description..." @bind="newDesc" />
+    <button class="btn btn-primary" @onclick="AddCategory">Ajouter</button>
+</div>
+
+@if (!string.IsNullOrEmpty(message))
+{
+    <div class="toast @toastClass">@message</div>
+}
+
+@if (categories.Any())
+{
+    <table class="table">
+        <thead>
+            <tr><th>ID</th><th>Nom</th><th>Description</th><th>Nb Produits</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+            @foreach (var c in categories)
+            {
+                <tr>
+                    <td class="muted">#@c.Id</td>
+                    <td><strong>@c.Name</strong></td>
+                    <td>@c.Description</td>
+                    <td>@c.Products.Count</td>
+                    <td>
+                        @if (c.Products.Count == 0)
+                        {
+                            <button class="btn-sm btn-del" @onclick="() => DeleteCategory(c.Id)">🗑️</button>
+                        }
+                        else
+                        {
+                            <span class="muted" title="Contient des produits">🔒</span>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+else
+{
+    <div class="empty">Aucune catégorie.</div>
+}
+
+@code {
+    private List<Category> categories = new();
+    private string? newName, newDesc, message;
+    private string toastClass = "";
+
+    protected override async Task OnInitializedAsync() => await LoadCategories();
+
+    private async Task LoadCategories()
+    {
+        using var db = DbFactory.CreateDbContext();
+        categories = await db.Categories.Include(c => c.Products)
+            .OrderBy(c => c.Name).ToListAsync();
+    }
+
+    private async Task AddCategory()
+    {
+        if (string.IsNullOrWhiteSpace(newName))
+        {
+            message = "⚠️ Le nom est obligatoire.";
+            toastClass = "toast-error";
+            return;
+        }
+
+        using var db = DbFactory.CreateDbContext();
+        if (await db.Categories.AnyAsync(c => c.Name == newName))
+        {
+            message = "⚠️ Cette catégorie existe déjà.";
+            toastClass = "toast-error";
+            return;
+        }
+
+        db.Categories.Add(new Category { Name = newName, Description = newDesc });
+        await db.SaveChangesAsync();
+        newName = null; newDesc = null;
+        message = "✅ Catégorie ajoutée !";
+        toastClass = "";
+        await LoadCategories();
+    }
+
+    private async Task DeleteCategory(int id)
+    {
+        using var db = DbFactory.CreateDbContext();
+        var cat = await db.Categories.FindAsync(id);
+        if (cat is not null)
+        {
+            db.Categories.Remove(cat);
+            await db.SaveChangesAsync();
+            message = "✅ Catégorie supprimée.";
+            toastClass = "";
+            await LoadCategories();
+        }
+    }
+}

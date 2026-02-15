@@ -1,0 +1,27 @@
+@inherits LayoutComponentBase
+
+<div class="layout">
+    <nav class="sidebar">
+        <div class="logo">📦 ProductManager</div>
+        <NavLink class="nav-item" href="" Match="NavLinkMatch.All">
+            <span class="icon">📊</span> Dashboard
+        </NavLink>
+        <NavLink class="nav-item" href="products">
+            <span class="icon">🛍️</span> Produits
+        </NavLink>
+        <NavLink class="nav-item" href="products/add">
+            <span class="icon">➕</span> Ajouter
+        </NavLink>
+        <NavLink class="nav-item" href="categories">
+            <span class="icon">🏷️</span> Catégories
+        </NavLink>
+    </nav>
+    <div class="main">
+        <header class="topbar">
+            <span>Blazor Server .NET 8 — EF Core + MySQL</span>
+        </header>
+        <div class="page-content">
+            @Body
+        </div>
+    </div>
+</div>

@@ -1,0 +1,66 @@
+@page "/"
+@inject IDbContextFactory<AppDbContext> DbFactory
+
+<PageTitle>Dashboard</PageTitle>
+
+<h1>📊 Dashboard</h1>
+
+<div class="stats-grid">
+    <div class="stat-card blue">
+        <div class="stat-value">@totalProducts</div>
+        <div class="stat-label">Produits</div>
+    </div>
+    <div class="stat-card green">
+        <div class="stat-value">@activeProducts</div>
+        <div class="stat-label">Actifs</div>
+    </div>
+    <div class="stat-card orange">
+        <div class="stat-value">@totalCategories</div>
+        <div class="stat-label">Catégories</div>
+    </div>
+    <div class="stat-card purple">
+        <div class="stat-value">@totalValue.ToString("N0") €</div>
+        <div class="stat-label">Valeur du stock</div>
+    </div>
+</div>
+
+<h2>🏷️ Derniers produits</h2>
+
+@if (recentProducts.Any())
+{
+    <table class="table">
+        <thead>
+            <tr><th>Nom</th><th>Catégorie</th><th>Prix</th><th>Stock</th><th>Statut</th></tr>
+        </thead>
+        <tbody>
+            @foreach (var p in recentProducts)
+            {
+                <tr>
+                    <td><strong>@p.Name</strong></td>
+                    <td><span class="badge">@p.Category?.Name</span></td>
+                    <td>@p.Price.ToString("C2", ci)</td>
+                    <td>@p.Stock</td>
+                    <td><span class="status @(p.IsActive ? "active" : "inactive")">@(p.IsActive ? "Actif" : "Inactif")</span></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private int totalProducts, activeProducts, totalCategories;
+    private decimal totalValue;
+    private List<Product> recentProducts = new();
+    private static readonly System.Globalization.CultureInfo ci = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
+
+    protected override async Task OnInitializedAsync()
+    {
+        using var db = DbFactory.CreateDbContext();
+        totalProducts = await db.Products.CountAsync();
+        activeProducts = await db.Products.CountAsync(p => p.IsActive);
+        totalCategories = await db.Categories.CountAsync();
+        totalValue = await db.Products.SumAsync(p => p.Price * p.Stock);
+        recentProducts = await db.Products.Include(p => p.Category)
+            .OrderByDescending(p => p.CreatedAt).Take(5).ToListAsync();
+    }
+}

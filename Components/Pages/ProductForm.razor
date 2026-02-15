@@ -1,0 +1,139 @@
+@page "/products/add"
+@page "/products/edit/{Id:int}"
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject NavigationManager Nav
+
+<PageTitle>@(Id.HasValue ? "Modifier" : "Ajouter") un produit</PageTitle>
+
+<h1>@(Id.HasValue ? "✏️ Modifier" : "➕ Ajouter") un produit</h1>
+
+<div class="form-card">
+    <EditForm Model="product" OnValidSubmit="Save" FormName="productForm">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+
+        <div class="form-group">
+            <label>Nom du produit</label>
+            <InputText class="input" @bind-Value="product.Name" placeholder="Ex: MacBook Pro 16" />
+        </div>
+
+        <div class="form-group">
+            <label>Description</label>
+            <InputTextArea class="input textarea" @bind-Value="product.Description" placeholder="Description du produit..." />
+        </div>
+
+        <div class="form-row">
+            <div class="form-group">
+                <label>Catégorie</label>
+                <InputSelect class="input select" @bind-Value="product.CategoryId">
+                    <option value="0">-- Choisir --</option>
+                    @foreach (var c in categories)
+                    {
+                        <option value="@c.Id">@c.Name</option>
+                    }
+                </InputSelect>
+            </div>
+            <div class="form-group">
+                <label>Prix (€)</label>
+                <InputNumber class="input" @bind-Value="product.Price" />
+            </div>
+        </div>
+
+        <div class="form-row">
+            <div class="form-group">
+                <label>Stock</label>
+                <InputNumber class="input" @bind-Value="product.Stock" />
+            </div>
+            <div class="form-group">
+                <label>Statut</label>
+                <div class="toggle-container">
+                    <InputCheckbox @bind-Value="product.IsActive" />
+                    <span>@(product.IsActive ? "Actif" : "Inactif")</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="form-actions">
+            <button type="button" class="btn btn-secondary" @onclick='() => Nav.NavigateTo("/products")'>Annuler</button>
+            <button type="submit" class="btn btn-primary">@(Id.HasValue ? "Enregistrer" : "Créer")</button>
+        </div>
+    </EditForm>
+</div>
+
+@if (!string.IsNullOrEmpty(message))
+{
+    <div class="toast @toastClass">@message</div>
+}
+
+@code {
+    [Parameter] public int? Id { get; set; }
+
+    private Product product = new() { IsActive = true };
+    private List<Category> categories = new();
+    private string? message;
+    private string toastClass = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        using var db = DbFactory.CreateDbContext();
+        categories = await db.Categories.OrderBy(c => c.Name).ToListAsync();
+
+        if (Id.HasValue)
+        {
+            var existing = await db.Products.FindAsync(Id.Value);
+            if (existing is not null)
+            {
+                product = new Product
+                {
+                    Id = existing.Id,
+                    Name = existing.Name,
+                    Description = existing.Description,
+                    Price = existing.Price,
+                    Stock = existing.Stock,
+                    IsActive = existing.IsActive,
+                    CategoryId = existing.CategoryId
+                };
+            }
+            else
+            {
+                Nav.NavigateTo("/products");
+            }
+        }
+    }
+
+    private async Task Save()
+    {
+        if (product.CategoryId == 0)
+        {
+            message = "⚠️ Veuillez choisir une catégorie.";
+            toastClass = "toast-error";
+            return;
+        }
+
+        using var db = DbFactory.CreateDbContext();
+
+        if (Id.HasValue)
+        {
+            var entity = await db.Products.FindAsync(Id.Value);
+            if (entity is not null)
+            {
+                entity.Name = product.Name;
+                entity.Description = product.Description;
+                entity.Price = product.Price;
+                entity.Stock = product.Stock;
+                entity.IsActive = product.IsActive;
+                entity.CategoryId = product.CategoryId;
+                entity.UpdatedAt = DateTime.UtcNow;
+                await db.SaveChangesAsync();
+            }
+        }
+        else
+        {
+            product.CreatedAt = DateTime.UtcNow;
+            db.Products.Add(product);
+            await db.SaveChangesAsync();
+        }
+
+        Nav.NavigateTo("/products");
+    }
+}

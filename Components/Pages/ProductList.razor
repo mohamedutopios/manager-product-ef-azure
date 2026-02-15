@@ -1,0 +1,119 @@
+@page "/products"
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject NavigationManager Nav
+
+<PageTitle>Produits</PageTitle>
+
+<div class="page-header">
+    <h1>🛍️ Produits</h1>
+    <button class="btn btn-primary" @onclick='() => Nav.NavigateTo("/products/add")'>➕ Nouveau</button>
+</div>
+
+<div class="filters">
+    <input class="input" placeholder="Rechercher..." @bind="search" @bind:event="oninput" @bind:after="LoadProducts" />
+    <select class="input select" @bind="selectedCategoryId" @bind:after="LoadProducts">
+        <option value="0">Toutes les catégories</option>
+        @foreach (var c in categories)
+        {
+            <option value="@c.Id">@c.Name</option>
+        }
+    </select>
+</div>
+
+@if (products.Any())
+{
+    <table class="table">
+        <thead>
+            <tr>
+                <th>ID</th><th>Nom</th><th>Catégorie</th><th>Prix</th><th>Stock</th><th>Statut</th><th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var p in products)
+            {
+                <tr>
+                    <td class="muted">#@p.Id</td>
+                    <td><strong>@p.Name</strong></td>
+                    <td><span class="badge">@p.Category?.Name</span></td>
+                    <td>@p.Price.ToString("C2", ci)</td>
+                    <td>
+                        @if (p.Stock < 20)
+                        { <span class="stock-low">@p.Stock ⚠️</span> }
+                        else
+                        { @p.Stock }
+                    </td>
+                    <td><span class="status @(p.IsActive ? "active" : "inactive")">@(p.IsActive ? "Actif" : "Inactif")</span></td>
+                    <td class="actions">
+                        <button class="btn-sm btn-edit" @onclick='() => Nav.NavigateTo($"/products/edit/{p.Id}")'>✏️</button>
+                        <button class="btn-sm btn-del" @onclick="() => ShowDelete(p)">🗑️</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <p class="result-count">@products.Count produit(s)</p>
+}
+else
+{
+    <div class="empty">Aucun produit trouvé.</div>
+}
+
+@if (productToDelete is not null)
+{
+    <div class="modal-overlay" @onclick="CancelDelete">
+        <div class="modal" @onclick:stopPropagation="true">
+            <h3>Confirmer la suppression</h3>
+            <p>Supprimer <strong>@productToDelete.Name</strong> ?</p>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" @onclick="CancelDelete">Annuler</button>
+                <button class="btn btn-danger" @onclick="ConfirmDelete">Supprimer</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<Product> products = new();
+    private List<Category> categories = new();
+    private string? search;
+    private int selectedCategoryId;
+    private Product? productToDelete;
+    private static readonly System.Globalization.CultureInfo ci = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
+
+    protected override async Task OnInitializedAsync()
+    {
+        using var db = DbFactory.CreateDbContext();
+        categories = await db.Categories.OrderBy(c => c.Name).ToListAsync();
+        await LoadProducts();
+    }
+
+    private async Task LoadProducts()
+    {
+        using var db = DbFactory.CreateDbContext();
+        var query = db.Products.Include(p => p.Category).AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(search))
+            query = query.Where(p => p.Name.Contains(search));
+        if (selectedCategoryId > 0)
+            query = query.Where(p => p.CategoryId == selectedCategoryId);
+
+        products = await query.OrderByDescending(p => p.CreatedAt).ToListAsync();
+    }
+
+    private void ShowDelete(Product p) => productToDelete = p;
+    private void CancelDelete() => productToDelete = null;
+
+    private async Task ConfirmDelete()
+    {
+        if (productToDelete is null) return;
+        using var db = DbFactory.CreateDbContext();
+        var entity = await db.Products.FindAsync(productToDelete.Id);
+        if (entity is not null)
+        {
+            db.Products.Remove(entity);
+            await db.SaveChangesAsync();
+        }
+        productToDelete = null;
+        await LoadProducts();
+    }
+}
